@@ -1,0 +1,80 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type transport func(*http.Request) (*http.Response, error)
+
+func (fn transport) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
+
+func TestSession(t *testing.T) {
+	var out bytes.Buffer
+	dir := filepath.Join(t.TempDir(), "ovc")
+	c := cli{out: &out, session: filepath.Join(dir, "session"), password: func() ([]byte, error) { return []byte("test input"), nil }}
+	c.http = &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "127.0.0.1:8082" {
+			t.Fatal(r.URL)
+		}
+		body := `{"data":[]}`
+		switch r.URL.Path {
+		case "/api/v1/auth/login":
+			if r.Method != "POST" || r.Header.Get("Authorization") != "" {
+				t.Fatal("invalid login")
+			}
+			body = `{"token":"test-only"}`
+		case "/api/v1/cluster/nodes":
+			if r.Header.Get("Authorization") != "Bearer test-only" {
+				t.Fatal("session missing")
+			}
+		default:
+			t.Fatal(r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	run := func(args ...string) error { return c.run(context.Background(), args) }
+	if run("nodes") == nil || run("login", "name", "password") == nil {
+		t.Fatal("unexpected access")
+	}
+	if err := run("login", "name"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(c.session)
+	if err != nil || st.Mode().Perm() != 0600 {
+		t.Fatal("session permissions")
+	}
+	if err := run("nodes"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "test-only") || !strings.Contains(out.String(), "data") {
+		t.Fatal("bad output")
+	}
+	if run("logout") != nil || run("nodes") == nil {
+		t.Fatal("session survived logout")
+	}
+}
+func TestLocalCommands(t *testing.T) {
+	calls := 0
+	c := cli{out: io.Discard, engine: func(_ context.Context, args ...string) error {
+		calls++
+		if strings.Join(args, " ") != "status machine open-01" {
+			t.Fatal(args)
+		}
+		return nil
+	}}
+	for _, name := range []string{"../bad", "-bad", "a b", ";bad"} {
+		if c.run(context.Background(), []string{"machine", "status", name}) == nil {
+			t.Fatal(name)
+		}
+	}
+	if c.run(context.Background(), []string{"machine", "status", "open-01"}) != nil || calls != 1 {
+		t.Fatal(calls)
+	}
+}

@@ -1,0 +1,222 @@
+// Command ovc is the operator interface of the Openvcp appliance.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"golang.org/x/term"
+)
+
+var version = "2.0.0-dev"
+
+const help = `Openvcp — ovc
+  ovc version
+  ovc health
+  ovc preflight
+  ovc metrics
+  ovc machine status NAME
+  ovc container status NAME
+  ovc login USER
+  ovc logout
+  ovc nodes | hosts | tasks | events | audit
+  ovc tasks statistics
+
+Manager commands use the local session. Inventory is returned as JSON.`
+
+var routes = map[string]string{
+	"nodes": "cluster/nodes", "hosts": "hosts", "tasks": "tasks", "tasks statistics": "tasks/statistics", "events": "events", "audit": "audit",
+}
+var namePattern = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$")
+
+type cli struct {
+	http     *http.Client
+	out      io.Writer
+	session  string
+	password func() ([]byte, error)
+	engine   func(context.Context, ...string) error
+}
+
+func main() {
+	home, err := os.UserConfigDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "ovc: no private configuration directory")
+		os.Exit(1)
+	}
+	app := cli{
+		// Never send credentials through environment proxies or HTTP redirects.
+		http: &http.Client{Transport: &http.Transport{}, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		out:  os.Stdout, session: filepath.Join(home, "ovc", "session"),
+		password: func() ([]byte, error) {
+			fmt.Fprint(os.Stderr, "Password: ")
+			defer fmt.Fprintln(os.Stderr)
+			return term.ReadPassword(int(os.Stdin.Fd()))
+		},
+		engine: func(ctx context.Context, args ...string) error {
+			cmd := exec.CommandContext(ctx, "/usr/libexec/openvcp/openvcp-engine", args...)
+			cmd.Stdout = os.Stdout
+			if err := cmd.Run(); err != nil {
+				return errors.New("engine check failed or workload unavailable")
+			}
+			return nil
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := app.run(ctx, os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "ovc:", err)
+		os.Exit(1)
+	}
+}
+
+func (c cli) run(ctx context.Context, args []string) error {
+	if len(args) == 0 || len(args) == 1 && (args[0] == "help" || args[0] == "--help") {
+		fmt.Fprintln(c.out, help)
+		return nil
+	}
+	if len(args) == 1 {
+		switch args[0] {
+		case "version", "--version":
+			fmt.Fprintln(c.out, "Openvcp", version)
+			return nil
+		case "preflight", "metrics":
+			return c.engine(ctx, args[0])
+		case "health":
+			for _, probe := range []string{"live", "ready"} {
+				b, err := c.request(ctx, "/health/"+probe, "", nil)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintln(c.out, probe, strings.TrimSpace(string(b)))
+			}
+			return nil
+		case "logout":
+			if err := os.Remove(c.session); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			return nil
+		}
+	}
+	if len(args) == 3 && args[1] == "status" && namePattern.MatchString(args[2]) {
+		switch args[0] {
+		case "machine", "container":
+			return c.engine(ctx, "status", args[0], args[2])
+		}
+	}
+	if len(args) == 2 && args[0] == "login" && strings.TrimSpace(args[1]) != "" {
+		return c.login(ctx, args[1])
+	}
+	path, ok := routes[strings.Join(args, " ")]
+	if !ok {
+		return errors.New("invalid command; use ovc help")
+	}
+	if err := c.privateDir(); err != nil {
+		return err
+	}
+	info, err := os.Lstat(c.session)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return errors.New("run ovc login USER first")
+	}
+	token, err := os.ReadFile(c.session)
+	if err != nil {
+		return err
+	}
+	data, err := c.request(ctx, "/api/v1/"+path, string(token), nil)
+	if err != nil {
+		return err
+	}
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, data, "", "  "); err != nil {
+		return errors.New("invalid inventory response")
+	}
+	fmt.Fprintln(c.out, pretty.String())
+	return nil
+}
+
+func (c cli) privateDir() error {
+	dir := filepath.Dir(c.session)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return errors.New("private session directory required")
+	}
+	return nil
+}
+
+func (c cli) login(ctx context.Context, user string) error {
+	if err := c.privateDir(); err != nil {
+		return err
+	}
+	secret, err := c.password()
+	if err != nil {
+		return errors.New("login requires a terminal")
+	}
+	defer clear(secret)
+	body, err := json.Marshal(map[string]string{"username": user, "password": string(secret)})
+	if err != nil {
+		return err
+	}
+	defer clear(body)
+	data, err := c.request(ctx, "/api/v1/auth/login", "", body)
+	if err != nil {
+		return err
+	}
+	var session struct{ Token string }
+	if json.Unmarshal(data, &session) != nil || session.Token == "" || strings.ContainsAny(session.Token, " \r\n\t") {
+		return errors.New("invalid login response")
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(c.session), ".login-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.WriteString(session.Token)
+	if err = errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), c.session)
+}
+
+func (c cli) request(ctx context.Context, path, token string, body []byte) ([]byte, error) {
+	method := http.MethodGet
+	if body != nil {
+		method = http.MethodPost
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "http://127.0.0.1:8082"+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, errors.New("local Manager unavailable")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Manager returned HTTP %d", resp.StatusCode)
+	}
+	const max = 8 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
+	if err != nil || len(data) > max {
+		return nil, errors.New("invalid Manager response")
+	}
+	return data, nil
+}
