@@ -1,4 +1,6 @@
-// Command ovc is the operator interface of the Openvcp appliance.
+//go:build linux && amd64 && !android
+
+// Command ovc is internal to OpenVCP and OpenVCP Backup.
 package main
 
 import (
@@ -15,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -81,17 +84,44 @@ func usage(args []string) string {
 	return ""
 }
 
-func appliance(path string) bool {
+func appliance(path string) string {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return false
+		return ""
 	}
+	id := ""
 	for _, line := range strings.Split(string(data), "\n") {
-		if strings.HasPrefix(line, "ID=") {
-			return line == "ID=openvcp" || line == `ID="openvcp"`
+		if !strings.HasPrefix(line, "ID=") {
+			continue
+		}
+		if id != "" {
+			return ""
+		}
+		switch line {
+		case "ID=openvcp", `ID="openvcp"`:
+			id = "openvcp"
+		case "ID=openvcp-backup", `ID="openvcp-backup"`:
+			id = "openvcp-backup"
+		default:
+			return ""
 		}
 	}
-	return false
+	return id
+}
+
+func backup(out io.Writer, args []string, store string) error {
+	if len(args) == 0 || len(args) == 1 && (args[0] == "help" || args[0] == "--help" || args[0] == "backup") || len(args) == 2 && args[0] == "backup" && (args[1] == "help" || args[1] == "--help") {
+		fmt.Fprintln(out, "OpenVCP Backup — terminal interno do appliance\n  ovc version\n  ovc backup storage")
+		return nil
+	}
+	if len(args) != 2 || args[0] != "backup" || args[1] != "storage" {
+		return errors.New("comando indisponível no OpenVCP Backup")
+	}
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(store, &fs); err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(map[string]any{"path": store, "availableBytes": fs.Bavail * uint64(fs.Bsize), "totalBytes": fs.Blocks * uint64(fs.Bsize)})
 }
 
 var routes = map[string]string{
@@ -109,17 +139,25 @@ type cli struct {
 
 func main() {
 	args := canonical(os.Args[1:])
+	id := appliance("/etc/os-release")
+	if id == "" {
+		fmt.Fprintln(os.Stderr, "ovc: execute dentro do appliance OpenVCP ou OpenVCP Backup")
+		os.Exit(1)
+	}
+	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
+		fmt.Println(id, version)
+		return
+	}
+	if id == "openvcp-backup" {
+		if err := backup(os.Stdout, args, "/var/lib/openvcp-backup"); err != nil {
+			fmt.Fprintln(os.Stderr, "ovc:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if text := usage(args); text != "" {
 		fmt.Println(text)
 		return
-	}
-	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
-		fmt.Println("Openvcp", version)
-		return
-	}
-	if !appliance("/etc/os-release") {
-		fmt.Fprintln(os.Stderr, "ovc: execute dentro do appliance OpenVCP")
-		os.Exit(1)
 	}
 	home, err := os.UserConfigDir()
 	if err != nil {

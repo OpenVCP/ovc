@@ -16,4 +16,6 @@ jobs:
           go vet ./...
           go test ./...
           CGO_ENABLED=0 go build -trimpath -o bin/ovc ./cmd/ovc
-          bin/ovc version
+          if bin/ovc version; then exit 1; fi
+          if GOOS=windows GOARCH=amd64 go list ./cmd/ovc; then exit 1; fi
+          if GOOS=darwin GOARCH=amd64 go list ./cmd/ovc; then exit 1; fi

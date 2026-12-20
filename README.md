@@ -1,6 +1,6 @@
 # ovc
 
-CLI interna do appliance OpenVCP, instalada em `/usr/bin/ovc`. Use `ovc mc --help` para máquinas e `ovc ct --help` para contêineres. Os nomes longos continuam aceitos por compatibilidade. As operações exigem a identidade OpenVCP em `/etc/os-release`. Essa conferência de ambiente não substitui as permissões do sistema. Compilar neste diretório com `go build -o bin/ovc ./cmd/ovc`. A CLI usa o Manager em 127.0.0.1:8082 e o Engine em /usr/libexec/openvcp/openvcp-engine. Não usa shell para executar operações.
+CLI interna dos appliances OpenVCP e OpenVCP Backup, instalada em `/usr/bin/ovc`. Use `ovc mc --help` para máquinas e `ovc ct --help` para contêineres. Os nomes longos continuam aceitos por compatibilidade. Os comandos exigem a identidade do respectivo appliance em `/etc/os-release`. Essa conferência de ambiente não substitui as permissões do sistema. Compilar neste diretório com `go build -o bin/ovc ./cmd/ovc`. A CLI usa o Manager em 127.0.0.1:8082 e o Engine em /usr/libexec/openvcp/openvcp-engine. Não usa shell para executar operações.
 
 | Comando | Resultado |
 |---|---|
@@ -37,3 +37,7 @@ O primeiro comando grava a definição com uma vCPU e 960 MiB. O segundo acompan
 Para o perfil local LXC, o administrador prepara o rootfs com IDs mapeados e registra a definição com `ovc ct create NOME`. Use `start`, `status` e `shutdown` para o ciclo normal. `force-stop` interrompe imediatamente o contêiner e pode perder dados.
 
 O argumento opcional final de `ovc mc create` aloca um arquivo RAW esparso de 16 a 1048576 MiB para dados. Use `ovc mc create demo alpine 1 960 64` para 64 MiB. A capacidade lógica não reserva espaço físico. O dispositivo é apresentado ao convidado via VirtIO sem formatação.
+
+## OpenVCP Backup
+
+A mesma CLI Linux x86_64 identifica o appliance por `ID=openvcp-backup`. Nesse perfil, `ovc backup storage` consulta a capacidade do sistema de arquivos de `/var/lib/openvcp-backup`. A consulta não verifica a integridade das cópias. Os comandos de computação e as sessões do Manager ficam indisponíveis nesse perfil.

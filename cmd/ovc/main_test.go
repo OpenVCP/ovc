@@ -1,3 +1,5 @@
+//go:build linux && amd64 && !android
+
 package main
 
 import (
@@ -126,15 +128,28 @@ func TestApplianceCommands(t *testing.T) {
 
 func TestApplianceIdentity(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "os-release")
-	if appliance(path) {
+	if appliance(path) != "" {
 		t.Fatal("missing identity")
 	}
-	for input, want := range map[string]bool{"ID=openvcp\n": true, "ID=\"openvcp\"": true, "ID=alpine": false, "ID_LIKE=openvcp": false, "ID=openvcp-test": false} {
+	for input, want := range map[string]string{"ID=openvcp\n": "openvcp", "ID=\"openvcp\"": "openvcp", "ID=openvcp-backup": "openvcp-backup", "ID=alpine": "", "ID_LIKE=openvcp": "", "ID=openvcp-test": "", "ID=openvcp\nID=openvcp-backup": ""} {
 		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
 			t.Fatal(err)
 		}
 		if appliance(path) != want {
 			t.Fatal(input)
+		}
+	}
+}
+
+func TestBackupScope(t *testing.T) {
+	d := t.TempDir()
+	var out bytes.Buffer
+	if backup(&out, []string{"backup", "storage"}, d) != nil || !strings.Contains(out.String(), "availableBytes") {
+		t.Fatal(out.String())
+	}
+	for _, cmd := range []string{"mc start demo", "ct status demo", "login root", "nodes", "backup storage /tmp"} {
+		if backup(&out, canonical(strings.Fields(cmd)), d) == nil {
+			t.Fatal(cmd)
 		}
 	}
 }
