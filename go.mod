@@ -1,4 +1,4 @@
-module github.com/rsdenck/openvcp/cli/openvcp-cli
+module github.com/OpenVCP/ovc
 
 go 1.22
 

@@ -20,3 +20,5 @@ CLI local do appliance Openvcp. Compilar neste diretório com `go build -o bin/o
 | ovc logout | Exclui a sessão local |
 
 As consultas administrativas exigem ADMIN. A sessão é armazenada no diretório de configuração do usuário em ovc/session com modo 0600. Logout não revoga cópias do token no servidor. Não usar diretórios compartilhados. A CLI não eleva privilégios.
+
+Este é o repositório oficial da CLI do [appliance Openvcp](https://github.com/OpenVCP/opevcp). Faça alterações aqui e atualize a revisão usada pelo appliance após passar em `go test ./...` e `go vet ./...`.
