@@ -5,6 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/OpenVCP/ovc/internal/appliance"
+	"github.com/OpenVCP/ovc/internal/commands/bk"
 	"io"
 	"net/http"
 	"os"
@@ -84,8 +86,8 @@ func TestLocalCommands(t *testing.T) {
 func TestWorkloads(t *testing.T) {
 	var got string
 	c := cli{engine: func(_ context.Context, args ...string) error { got = strings.Join(args, " "); return nil }}
-	for _, args := range []string{"container create demo", "container start demo", "container shutdown demo", "container force-stop demo", "machine create demo alpine 1 960", "machine create demo alpine 1 960 16", "machine start demo", "machine pause demo", "machine resume demo", "machine shutdown demo"} {
-		if err := c.run(context.Background(), strings.Fields(args)); err != nil || got != args {
+	for _, args := range []string{"container create demo", "container start demo", "container shutdown demo", "container force-stop demo --yes", "machine create demo alpine 1 960", "machine create demo alpine 1 960 16", "machine start demo", "machine pause demo", "machine resume demo", "machine shutdown demo"} {
+		if err := c.run(context.Background(), strings.Fields(args)); err != nil || got != strings.TrimSuffix(args, " --yes") {
 			t.Fatal(args, got, err)
 		}
 	}
@@ -113,6 +115,9 @@ func TestApplianceCommands(t *testing.T) {
 			if op == "status" {
 				want = "status " + long + " test"
 			}
+			if op == "force-stop" {
+				args = append(args, "--yes")
+			}
 			if err := c.run(context.Background(), args); err != nil || got != want || args[0] != short {
 				t.Fatalf("%v %s %v", args, got, err)
 			}
@@ -128,14 +133,14 @@ func TestApplianceCommands(t *testing.T) {
 
 func TestApplianceIdentity(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "os-release")
-	if appliance(path) != "" {
+	if appliance.Detect(path) != "" {
 		t.Fatal("missing identity")
 	}
 	for input, want := range map[string]string{"ID=openvcp\n": "openvcp", "ID=\"openvcp\"": "openvcp", "ID=openvcp-backup": "openvcp-backup", "ID=alpine": "", "ID_LIKE=openvcp": "", "ID=openvcp-test": "", "ID=openvcp\nID=openvcp-backup": ""} {
 		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if appliance(path) != want {
+		if appliance.Detect(path) != want {
 			t.Fatal(input)
 		}
 	}
@@ -144,11 +149,11 @@ func TestApplianceIdentity(t *testing.T) {
 func TestBackupScope(t *testing.T) {
 	d := t.TempDir()
 	var out bytes.Buffer
-	if backup(&out, []string{"backup", "storage"}, d) != nil || !strings.Contains(out.String(), "availableBytes") {
+	if bk.Run(&out, []string{"backup", "storage"}, d) != nil || !strings.Contains(out.String(), "availableBytes") {
 		t.Fatal(out.String())
 	}
 	for _, cmd := range []string{"mc start demo", "ct status demo", "login root", "nodes", "backup storage /tmp"} {
-		if backup(&out, canonical(strings.Fields(cmd)), d) == nil {
+		if bk.Run(&out, canonical(strings.Fields(cmd)), d) == nil {
 			t.Fatal(cmd)
 		}
 	}

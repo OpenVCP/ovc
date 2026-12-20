@@ -34,10 +34,31 @@ ovc mc start demo
 
 O primeiro comando grava a definição com uma vCPU e 960 MiB. O segundo acompanha a console até a saída da máquina. Em outro terminal use `ovc mc status demo`, `ovc mc pause demo`, `ovc mc resume demo` ou `ovc mc shutdown demo`. O último solicita desligamento ACPI. Confirme o resultado pelo estado, pois a resposta depende do sistema convidado.
 
-Para o perfil local LXC, o administrador prepara o rootfs com IDs mapeados e registra a definição com `ovc ct create NOME`. Use `start`, `status` e `shutdown` para o ciclo normal. `force-stop` interrompe imediatamente o contêiner e pode perder dados.
+Para o perfil local LXC, o administrador prepara o rootfs com IDs mapeados e registra a definição com `ovc ct create NOME`. Use `start`, `status` e `shutdown` para o ciclo normal. `ovc ct force-stop NOME --yes` interrompe imediatamente o contêiner e pode perder dados.
 
 O argumento opcional final de `ovc mc create` aloca um arquivo RAW esparso de 16 a 1048576 MiB para dados. Use `ovc mc create demo alpine 1 960 64` para 64 MiB. A capacidade lógica não reserva espaço físico. O dispositivo é apresentado ao convidado via VirtIO sem formatação.
 
 ## OpenVCP Backup
 
 A mesma CLI Linux x86_64 identifica o appliance por `ID=openvcp-backup`. Nesse perfil, `ovc backup storage` consulta a capacidade do sistema de arquivos de `/var/lib/openvcp-backup`. A consulta não verifica a integridade das cópias. Os comandos de computação e as sessões do Manager ficam indisponíveis nesse perfil.
+
+## Consultas e criação por opções
+
+Use a CLI no terminal interno Linux x86_64. Os comandos abaixo pressupõem uma imagem local chamada alpine. O disco de 20 GiB é opcional. Os parâmetros --node e --network ainda são recusados.
+
+```sh
+ovc mc create demo --image alpine --cpu 1 --memory 960 --disk 20G
+ovc mc list --output json
+ovc ct list --output yaml
+ovc auth login admin
+ovc ns list
+ovc auth logout
+ovc sys uptime
+ovc sys hostname get
+ovc hw cpu info
+ovc hw memory info
+```
+
+As três listagens acima e as consultas de uptime, hostname e hardware aceitam --output table, json ou yaml no fim do comando. A tabela é o padrão. No Backup use também `ovc bk storage`.
+
+Veja a [matriz de compatibilidade](docs/compatibilidade.md) e o [plano de evolução](ROADMAP.md).

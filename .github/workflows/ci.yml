@@ -11,7 +11,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          test -z "$(gofmt -l cmd)"
+          test -z "$(gofmt -l cmd internal)"
           go mod verify
           go vet ./...
           go test ./...
