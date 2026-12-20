@@ -27,7 +27,7 @@ const help = `Openvcp — ovc
   ovc health
   ovc preflight
   ovc metrics
-  ovc machine create NAME IMAGE VCPUS MEMORY_MIB
+  ovc machine create NAME IMAGE VCPUS MEMORY_MIB [DISK_MIB]
   ovc machine start NAME              (foreground)
   ovc machine status NAME
   ovc machine pause NAME
@@ -124,7 +124,13 @@ func (c cli) run(ctx context.Context, args []string) error {
 		}
 	}
 	if len(args) >= 3 && args[0] == "machine" && namePattern.MatchString(args[2]) {
-		if len(args) == 6 && args[1] == "create" && namePattern.MatchString(args[3]) {
+		if (len(args) == 6 || len(args) == 7) && args[1] == "create" && namePattern.MatchString(args[3]) {
+			if len(args) == 7 {
+				size, err := strconv.ParseUint(args[6], 10, 32)
+				if err != nil || size < 16 || size > 1048576 {
+					return errors.New("expected 16–1048576 MiB for the data disk")
+				}
+			}
 			cpu, errCPU := strconv.ParseUint(args[4], 10, 16)
 			mem, errMem := strconv.ParseUint(args[5], 10, 16)
 			if errCPU != nil || errMem != nil || cpu < 1 || cpu > 16 || mem < 256 || mem > 32768 {
