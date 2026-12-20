@@ -29,6 +29,7 @@ Available Namespaces:
   ns       Compute nodes
   sys      Appliance management
   hw       Hardware information
+  tui      VCPUI interactive dashboard
   st       Local block devices
   net      Local network interfaces
   auth     Authentication
@@ -47,7 +48,8 @@ var topics = map[string]string{
 	"machine": mc.Help, "container": ct.Help,
 	"ns":  "ovc ns list [--output table|json|yaml]",
 	"sys": "ovc sys version\novc sys health\novc sys preflight\novc sys uptime\novc sys hostname get",
-	"st":  inventory.StorageHelp, "net": inventory.NetworkHelp,
+	"st":  inventory.StorageHelp + "\novc st pool list [--output table|json|yaml]\novc st pool create NOME --yes", "net": inventory.NetworkHelp + "\novc net switch list [--output table|json|yaml]\novc net switch create NOME --yes",
+	"tui":   "ovc tui [--once]",
 	"hw":    "ovc hw cpu info\novc hw memory info",
 	"auth":  "ovc auth login USUÁRIO\novc auth logout",
 	"task":  "ovc task list [--limit 1..500] [--output table|json|yaml]\novc task statistics",
@@ -92,7 +94,7 @@ func usage(a []string) string {
 	if len(a) == 0 || len(a) == 1 && (a[0] == "help" || a[0] == "--help") {
 		return help
 	}
-	if len(a) == 1 && a[0] != "audit" {
+	if len(a) == 1 && a[0] != "audit" && a[0] != "tui" {
 		return topics[a[0]]
 	}
 	if len(a) >= 2 && (a[len(a)-1] == "--help" || len(a) == 2 && a[1] == "help") {

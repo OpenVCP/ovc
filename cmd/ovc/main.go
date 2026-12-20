@@ -38,6 +38,13 @@ func main() {
 		return
 	}
 	if id == "openvcp-backup" {
+		if len(args) > 0 && args[0] == "tui" {
+			if err := (cli{out: os.Stdout}).tui(context.Background(), args, true); err != nil {
+				fmt.Fprintln(os.Stderr, "ovc:", err)
+				os.Exit(1)
+			}
+			return
+		}
 		if len(args) > 0 && args[0] == "sys" && (len(args) == 1 || len(args) == 2 && (args[1] == "--help" || args[1] == "help")) {
 			fmt.Println("ovc sys version\novc sys uptime\novc sys hostname get")
 			return
@@ -71,7 +78,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if !(len(args) == 3 && args[0] == "machine" && args[1] == "start") {
+	if args[0] != "tui" && !(len(args) == 3 && args[0] == "machine" && args[1] == "start") {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()

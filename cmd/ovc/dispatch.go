@@ -42,6 +42,12 @@ func (c cli) run(ctx context.Context, args []string) error {
 		fmt.Fprintln(c.out, text)
 		return nil
 	}
+	if len(args) > 0 && args[0] == "tui" {
+		return c.tui(ctx, args, false)
+	}
+	if len(args) > 1 && ((args[0] == "st" && args[1] == "pool") || (args[0] == "net" && args[1] == "switch")) {
+		return c.fabric(ctx, args)
+	}
 	if len(args) > 0 && (args[0] == "st" || args[0] == "net" || args[0] == "hw" || args[0] == "sys" || args[0] == "ns" || len(args) > 1 && args[1] == "list" && (args[0] == "machine" || args[0] == "container")) {
 		return c.query(ctx, args)
 	}
@@ -104,6 +110,9 @@ func (c cli) run(ctx context.Context, args []string) error {
 }
 
 func (c cli) Fetch(ctx context.Context, path string) ([]byte, error) {
+	return c.authenticated(ctx, path, nil)
+}
+func (c cli) authenticated(ctx context.Context, path string, body []byte) ([]byte, error) {
 	if err := c.privateDir(); err != nil {
 		return nil, err
 	}
@@ -115,5 +124,5 @@ func (c cli) Fetch(ctx context.Context, path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.request(ctx, "/api/v1/"+path, string(token), nil)
+	return c.request(ctx, "/api/v1/"+path, string(token), body)
 }

@@ -145,3 +145,18 @@ CGO_ENABLED=0 go build -trimpath -o bin/ovc ./cmd/ovc
 ```
 
 Após validar a revisão, atualize a referência fixada nos repositórios dos appliances. Consulte a [matriz de comandos anteriores](docs/compatibilidade.md) antes de migrar scripts.
+
+## VCPUI e drivers locais
+
+Execute `ovc tui` para abrir o painel de terminal. Digite o número da página e Enter. Use r para atualizar e q para sair. `ovc tui --once` imprime a visão do sistema. A variável NO_COLOR desativa as cores Mineral Iris. No Backup, o menu se limita a sistema e datastore.
+
+No OpenVCP, entre com `ovc auth login USUARIO` para consultar nós, pools, switches e proteção de discos. Os comandos abaixo exigem o Manager com o serviço de drivers e a auditoria SQL. A criação altera o appliance e exige confirmação explícita.
+
+```sh
+ovc st pool create dados --yes
+ovc st pool list --output json
+ovc net switch create lab --yes
+ovc net switch list
+```
+
+Cada nome tem de 1 a 10 caracteres, começa com letra minúscula e aceita a-z, dígitos e hífen. O pool é um diretório local. A bridge Linux ovcp-lab é isolada, sem uplink, DHCP ou NAT. A listagem de discos não libera escrita. Inspecione o estado e a auditoria se a criação falhar. Estes comandos ainda não provisionam volumes Ceph ou redes OVN.
