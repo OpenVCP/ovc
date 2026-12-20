@@ -3,11 +3,11 @@
 [![Testes da CLI](https://github.com/OpenVCP/ovc/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenVCP/ovc/actions/workflows/ci.yml)
 [Appliance](https://github.com/OpenVCP/openvcp) · [Backup](https://github.com/OpenVCP/openvcp-backup) · [Compatibilidade](docs/compatibilidade.md) · [Roadmap](ROADMAP.md)
 
-A **ovc** é o terminal de administração do OpenVCP e do OpenVCP Backup. O binário Go fica em `/usr/bin/ovc` no appliance Alpine Linux x86_64. Execute os comandos dentro do appliance que deseja consultar. A CLI não oferece cliente remoto para estações de trabalho.
+A **ovc** é o terminal de administração dos appliances OpenVCP, OpenCCP, OpenVCP Backup e OpenVCP Observability. O binário Go fica em `/usr/bin/ovc` no appliance Alpine Linux x86_64. Execute os comandos dentro do appliance que deseja consultar. A CLI não oferece cliente remoto para estações de trabalho.
 
 ## Primeira consulta
 
-Estes comandos funcionam nos dois perfis e não alteram a configuração.
+Estes comandos funcionam em todos os perfis e não alteram a configuração.
 
 ```sh
 ovc --help
@@ -27,6 +27,19 @@ A versão é a da CLI. A consulta de CPU mostra a arquitetura e as CPUs visívei
 | Administrar contêineres locais | `ovc ct --help` | OpenVCP |
 | Ver nós, hosts e histórico | `ovc auth --help`, `ovc ns --help` | OpenVCP com Manager |
 | Consultar espaço para cópias | `ovc bk storage` | OpenVCP Backup |
+
+## Perfis de appliance
+
+A CLI identifica o appliance pelo `/etc/os-release` e libera apenas o conjunto de comandos do perfil. Perfis desconhecidos são recusados e comandos de outro perfil recebem recusa explícita — nunca silenciosa.
+
+| ID | Perfil | Superfície entregue |
+|---|---|---|
+| `openvcp` | OpenVCP | Computação: máquinas, contêineres, nós, Manager, pools, switches e discos |
+| `openccp` | OpenCCP | Cloud multi-tenant planejado; `NOT_IMPLEMENTED` até o v0.1.0 (Cloud Foundation) |
+| `openvcp-backup` | OpenVCP Backup | Proteção de dados: `ovc bk storage`, sistema e hardware |
+| `openvcp-observability` | OpenVCP Observability | Appliance em desenvolvimento; consultas de sistema e hardware |
+
+Em todos os perfis permanecem `ovc version`, `ovc hw cpu info`, `ovc hw memory info`, `ovc sys uptime` e `ovc sys hostname get`. Somente o OpenCCP terá multi-tenancy; a hierarquia de recursos e os namespaces estão no [roadmap do OpenCCP](https://github.com/OpenVCP/openccp/blob/main/ROADMAP.md).
 
 ## Inventário local de armazenamento e rede
 
@@ -135,7 +148,7 @@ O alias `ovc backup storage` produz o mesmo JSON com `path`, `availableBytes` e 
 
 ## Desenvolvimento
 
-Faça alterações neste repositório. A compilação é restrita a Linux amd64. A execução verifica o ID `openvcp` ou `openvcp-backup` em `/etc/os-release`. As permissões do sistema continuam obrigatórias. A CLI chama `/usr/libexec/openvcp/openvcp-engine` diretamente, sem shell ou elevação de privilégios.
+Faça alterações neste repositório. A compilação é restrita a Linux amd64. A execução verifica o ID `openvcp`, `openccp`, `openvcp-backup` ou `openvcp-observability` em `/etc/os-release`. As permissões do sistema continuam obrigatórias. A CLI chama `/usr/libexec/openvcp/openvcp-engine` diretamente, sem shell ou elevação de privilégios.
 
 ```sh
 go mod verify

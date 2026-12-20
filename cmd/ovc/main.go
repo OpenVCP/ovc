@@ -23,7 +23,7 @@ func main() {
 	args := canonical(os.Args[1:])
 	id := appliance.Detect("/etc/os-release")
 	if id == "" {
-		fmt.Fprintln(os.Stderr, "ovc: execute dentro do appliance OpenVCP ou OpenVCP Backup")
+		fmt.Fprintln(os.Stderr, "ovc: execute dentro do appliance OpenVCP, OpenCCP, OpenVCP Backup ou OpenVCP Observability")
 		os.Exit(1)
 	}
 	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
@@ -54,6 +54,14 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	if id == "openccp" || id == "openvcp-observability" {
+		if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
+			fmt.Println(appliance.Banner(id))
+			return
+		}
+		fmt.Fprintln(os.Stderr, "ovc:", appliance.Surface(id, args))
+		os.Exit(1)
 	}
 	if text := usage(args); text != "" {
 		fmt.Println(text)

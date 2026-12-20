@@ -136,7 +136,7 @@ func TestApplianceIdentity(t *testing.T) {
 	if appliance.Detect(path) != "" {
 		t.Fatal("missing identity")
 	}
-	for input, want := range map[string]string{"ID=openvcp\n": "openvcp", "ID=\"openvcp\"": "openvcp", "ID=openvcp-backup": "openvcp-backup", "ID=alpine": "", "ID_LIKE=openvcp": "", "ID=openvcp-test": "", "ID=openvcp\nID=openvcp-backup": ""} {
+	for input, want := range map[string]string{"ID=openvcp\n": "openvcp", "ID=\"openvcp\"": "openvcp", "ID=openvcp-backup": "openvcp-backup", "ID=openccp": "openccp", "ID=\"openccp\"": "openccp", "ID=openvcp-observability": "openvcp-observability", "ID=alpine": "", "ID_LIKE=openvcp": "", "ID=openvcp-test": "", "ID=openvcp\nID=openvcp-backup": "", "ID=openccp\nID=openvcp": ""} {
 		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
 			t.Fatal(err)
 		}
