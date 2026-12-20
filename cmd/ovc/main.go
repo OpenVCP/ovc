@@ -22,28 +22,77 @@ import (
 
 var version = "2.0.0-dev"
 
-const help = `Openvcp — ovc
+const mcHelp = `Máquinas locais
+  ovc mc create NOME IMAGEM VCPUS MEMORIA_MIB [DISCO_MIB]
+  ovc mc start NOME       (primeiro plano)
+  ovc mc status NOME
+  ovc mc pause NOME
+  ovc mc resume NOME
+  ovc mc shutdown NOME    (solicitação ACPI)`
+
+const ctHelp = `Contêineres locais
+  ovc ct create NOME      (rootfs previamente preparado)
+  ovc ct start NOME
+  ovc ct status NOME
+  ovc ct shutdown NOME
+  ovc ct force-stop NOME  (interrupção imediata)`
+
+const help = `OpenVCP — terminal interno do appliance
   ovc version
   ovc health
   ovc preflight
   ovc metrics
-  ovc machine create NAME IMAGE VCPUS MEMORY_MIB [DISK_MIB]
-  ovc machine start NAME              (foreground)
-  ovc machine status NAME
-  ovc machine pause NAME
-  ovc machine resume NAME
-  ovc machine shutdown NAME           (ACPI request)
-  ovc container create NAME           (pre-provisioned rootfs)
-  ovc container start NAME
-  ovc container status NAME
-  ovc container shutdown NAME
-  ovc container force-stop NAME
-  ovc login USER
+
+` + mcHelp + `
+
+` + ctHelp + `
+
+Manager local
+  ovc login USUÁRIO
   ovc logout
   ovc nodes | hosts | tasks | events | audit
-  ovc tasks statistics
+  ovc tasks statistics`
 
-Manager commands use the local session. Inventory is returned as JSON.`
+func canonical(args []string) []string {
+	if len(args) == 0 {
+		return args
+	}
+	switch args[0] {
+	case "mc":
+		return append([]string{"machine"}, args[1:]...)
+	case "ct":
+		return append([]string{"container"}, args[1:]...)
+	}
+	return args
+}
+
+func usage(args []string) string {
+	if len(args) == 0 || len(args) == 1 && (args[0] == "help" || args[0] == "--help") {
+		return help
+	}
+	if len(args) == 1 || len(args) == 2 && (args[1] == "help" || args[1] == "--help") {
+		switch args[0] {
+		case "machine":
+			return mcHelp
+		case "container":
+			return ctHelp
+		}
+	}
+	return ""
+}
+
+func appliance(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "ID=") {
+			return line == "ID=openvcp" || line == `ID="openvcp"`
+		}
+	}
+	return false
+}
 
 var routes = map[string]string{
 	"nodes": "cluster/nodes", "hosts": "hosts", "tasks": "tasks", "tasks statistics": "tasks/statistics", "events": "events", "audit": "audit",
@@ -59,6 +108,19 @@ type cli struct {
 }
 
 func main() {
+	args := canonical(os.Args[1:])
+	if text := usage(args); text != "" {
+		fmt.Println(text)
+		return
+	}
+	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
+		fmt.Println("Openvcp", version)
+		return
+	}
+	if !appliance("/etc/os-release") {
+		fmt.Fprintln(os.Stderr, "ovc: execute dentro do appliance OpenVCP")
+		os.Exit(1)
+	}
 	home, err := os.UserConfigDir()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ovc: no private configuration directory")
@@ -84,20 +146,21 @@ func main() {
 		},
 	}
 	ctx := context.Background()
-	if !(len(os.Args) == 4 && os.Args[1] == "machine" && os.Args[2] == "start") {
+	if !(len(args) == 3 && args[0] == "machine" && args[1] == "start") {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()
 	}
-	if err := app.run(ctx, os.Args[1:]); err != nil {
+	if err := app.run(ctx, args); err != nil {
 		fmt.Fprintln(os.Stderr, "ovc:", err)
 		os.Exit(1)
 	}
 }
 
 func (c cli) run(ctx context.Context, args []string) error {
-	if len(args) == 0 || len(args) == 1 && (args[0] == "help" || args[0] == "--help") {
-		fmt.Fprintln(c.out, help)
+	args = canonical(args)
+	if text := usage(args); text != "" {
+		fmt.Fprintln(c.out, text)
 		return nil
 	}
 	if len(args) == 1 {

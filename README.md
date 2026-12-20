@@ -1,6 +1,6 @@
 # ovc
 
-CLI local do appliance Openvcp. Compilar neste diretório com `go build -o bin/ovc ./cmd/ovc`. A CLI usa o Manager em 127.0.0.1:8082 e o Engine em /usr/libexec/openvcp/openvcp-engine. Não usa shell para executar operações.
+CLI interna do appliance OpenVCP, instalada em `/usr/bin/ovc`. Use `ovc mc --help` para máquinas e `ovc ct --help` para contêineres. Os nomes longos continuam aceitos por compatibilidade. As operações exigem a identidade OpenVCP em `/etc/os-release`. Essa conferência de ambiente não substitui as permissões do sistema. Compilar neste diretório com `go build -o bin/ovc ./cmd/ovc`. A CLI usa o Manager em 127.0.0.1:8082 e o Engine em /usr/libexec/openvcp/openvcp-engine. Não usa shell para executar operações.
 
 | Comando | Resultado |
 |---|---|
@@ -8,8 +8,8 @@ CLI local do appliance Openvcp. Compilar neste diretório com `go build -o bin/o
 | ovc health | Vida e prontidão do Manager |
 | ovc preflight | Diagnóstico do compute |
 | ovc metrics | Métricas locais no formato Prometheus |
-| ovc machine status NOME | Estado da máquina |
-| ovc container status NOME | Estado do container |
+| ovc mc status NOME | Estado da máquina |
+| ovc ct status NOME | Estado do container |
 | ovc login USUÁRIO | Solicita senha sem eco em terminal |
 | ovc nodes | Computes cadastrados e telemetria |
 | ovc hosts | Inventário persistido |
@@ -28,12 +28,12 @@ Este é o repositório oficial da CLI do [appliance Openvcp](https://github.com/
 Execute como a conta dedicada do appliance com acesso a KVM. A imagem precisa estar provisionada em `/usr/share/openvcp/images/IMAGEM` pelo administrador. A definição não contém credenciais nem argumentos livres. O perfil inicial é de boot direto em memória, sem discos e sem rede.
 
 ```sh
-ovc machine create demo alpine 1 960
-ovc machine start demo
+ovc mc create demo alpine 1 960
+ovc mc start demo
 ```
 
-O primeiro comando grava a definição com uma vCPU e 960 MiB. O segundo acompanha a console até a saída da máquina. Em outro terminal use `ovc machine status demo`, `ovc machine pause demo`, `ovc machine resume demo` ou `ovc machine shutdown demo`. O último solicita desligamento ACPI. Confirme o resultado pelo estado, pois a resposta depende do sistema convidado.
+O primeiro comando grava a definição com uma vCPU e 960 MiB. O segundo acompanha a console até a saída da máquina. Em outro terminal use `ovc mc status demo`, `ovc mc pause demo`, `ovc mc resume demo` ou `ovc mc shutdown demo`. O último solicita desligamento ACPI. Confirme o resultado pelo estado, pois a resposta depende do sistema convidado.
 
-Para o perfil local LXC, o administrador prepara o rootfs com IDs mapeados e registra a definição com `ovc container create NOME`. Use `start`, `status` e `shutdown` para o ciclo normal. `force-stop` interrompe imediatamente o contêiner e pode perder dados.
+Para o perfil local LXC, o administrador prepara o rootfs com IDs mapeados e registra a definição com `ovc ct create NOME`. Use `start`, `status` e `shutdown` para o ciclo normal. `force-stop` interrompe imediatamente o contêiner e pode perder dados.
 
-O argumento opcional final de `machine create` aloca um arquivo RAW esparso de 16 a 1048576 MiB para dados. Use `ovc machine create demo alpine 1 960 64` para 64 MiB. A capacidade lógica não reserva espaço físico. O dispositivo é apresentado ao convidado via VirtIO sem formatação.
+O argumento opcional final de `ovc mc create` aloca um arquivo RAW esparso de 16 a 1048576 MiB para dados. Use `ovc mc create demo alpine 1 960 64` para 64 MiB. A capacidade lógica não reserva espaço físico. O dispositivo é apresentado ao convidado via VirtIO sem formatação.

@@ -17,7 +17,3 @@ jobs:
           go test ./...
           CGO_ENABLED=0 go build -trimpath -o bin/ovc ./cmd/ovc
           bin/ovc version
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ovc-linux-amd64
-          path: bin/ovc

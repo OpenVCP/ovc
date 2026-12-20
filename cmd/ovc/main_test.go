@@ -94,3 +94,47 @@ func TestWorkloads(t *testing.T) {
 		}
 	}
 }
+
+func TestApplianceCommands(t *testing.T) {
+	var got string
+	c := cli{engine: func(_ context.Context, args ...string) error { got = strings.Join(args, " "); return nil }}
+	for short, long := range map[string]string{"mc": "machine", "ct": "container"} {
+		for _, op := range []string{"start", "shutdown", "status", "create", "pause", "resume", "force-stop"} {
+			if short == "ct" && (op == "pause" || op == "resume") || short == "mc" && op == "force-stop" {
+				continue
+			}
+			args := []string{short, op, "test"}
+			if short == "mc" && op == "create" {
+				args = append(args, "alpine", "2", "1024", "64")
+			}
+			want := long + " " + strings.Join(args[1:], " ")
+			if op == "status" {
+				want = "status " + long + " test"
+			}
+			if err := c.run(context.Background(), args); err != nil || got != want || args[0] != short {
+				t.Fatalf("%v %s %v", args, got, err)
+			}
+		}
+		if !strings.Contains(usage(canonical([]string{short, "--help"})), "ovc "+short+" create") {
+			t.Fatal(short)
+		}
+		if c.run(context.Background(), []string{short, "start", "../bad"}) == nil {
+			t.Fatal(short)
+		}
+	}
+}
+
+func TestApplianceIdentity(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "os-release")
+	if appliance(path) {
+		t.Fatal("missing identity")
+	}
+	for input, want := range map[string]bool{"ID=openvcp\n": true, "ID=\"openvcp\"": true, "ID=alpine": false, "ID_LIKE=openvcp": false, "ID=openvcp-test": false} {
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if appliance(path) != want {
+			t.Fatal(input)
+		}
+	}
+}
