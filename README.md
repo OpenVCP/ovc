@@ -1,64 +1,131 @@
-# ovc
+# ovc · CLI interna do OpenVCP
 
-CLI interna dos appliances OpenVCP e OpenVCP Backup, instalada em `/usr/bin/ovc`. Use `ovc mc --help` para máquinas e `ovc ct --help` para contêineres. Os nomes longos continuam aceitos por compatibilidade. Os comandos exigem a identidade do respectivo appliance em `/etc/os-release`. Essa conferência de ambiente não substitui as permissões do sistema. Compilar neste diretório com `go build -o bin/ovc ./cmd/ovc`. A CLI usa o Manager em 127.0.0.1:8082 e o Engine em /usr/libexec/openvcp/openvcp-engine. Não usa shell para executar operações.
+[![Testes da CLI](https://github.com/OpenVCP/ovc/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenVCP/ovc/actions/workflows/ci.yml)
+[Appliance](https://github.com/OpenVCP/openvcp) · [Backup](https://github.com/OpenVCP/openvcp-backup) · [Compatibilidade](docs/compatibilidade.md) · [Roadmap](ROADMAP.md)
 
-| Comando | Resultado |
-|---|---|
-| ovc version | Versão da CLI |
-| ovc health | Vida e prontidão do Manager |
-| ovc preflight | Diagnóstico do compute |
-| ovc metrics | Métricas locais no formato Prometheus |
-| ovc mc status NOME | Estado da máquina |
-| ovc ct status NOME | Estado do container |
-| ovc login USUÁRIO | Solicita senha sem eco em terminal |
-| ovc nodes | Computes cadastrados e telemetria |
-| ovc hosts | Inventário persistido |
-| ovc tasks | Tarefas |
-| ovc tasks statistics | Estatísticas das tarefas |
-| ovc events | Eventos |
-| ovc audit | Histórico administrativo |
-| ovc logout | Exclui a sessão local |
+A **ovc** é o terminal de administração do OpenVCP e do OpenVCP Backup. O binário Go fica em `/usr/bin/ovc` no appliance Alpine Linux x86_64. Execute os comandos dentro do appliance que deseja consultar. A CLI não oferece cliente remoto para estações de trabalho.
 
-As consultas administrativas exigem ADMIN. A sessão é armazenada no diretório de configuração do usuário em ovc/session com modo 0600. Logout não revoga cópias do token no servidor. Não usar diretórios compartilhados. A CLI não eleva privilégios.
+## Primeira consulta
 
-Este é o repositório oficial da CLI do [appliance Openvcp](https://github.com/OpenVCP/openvcp). Faça alterações aqui e atualize a revisão usada pelo appliance após passar em `go test ./...` e `go vet ./...`.
+Estes comandos funcionam nos dois perfis e não alteram a configuração.
+
+```sh
+ovc --help
+ovc sys version
+ovc sys hostname get
+ovc sys uptime
+ovc hw cpu info
+ovc hw memory info --output json
+```
+
+A versão é a da CLI. A consulta de CPU mostra a arquitetura e as CPUs visíveis ao processo. A memória total e disponível é expressa em bytes e o tempo de atividade em segundos.
+
+| O que você quer fazer | Comando de entrada | Perfil |
+|---|---|---|
+| Consultar o sistema e o hardware | `ovc sys --help`, `ovc hw --help` | Ambos |
+| Administrar máquinas locais | `ovc mc --help` | OpenVCP |
+| Administrar contêineres locais | `ovc ct --help` | OpenVCP |
+| Ver nós, hosts e histórico | `ovc auth --help`, `ovc ns --help` | OpenVCP com Manager |
+| Consultar espaço para cópias | `ovc bk storage` | OpenVCP Backup |
 
 ## Máquinas locais
 
-Execute como a conta dedicada do appliance com acesso a KVM. A imagem precisa estar provisionada em `/usr/share/openvcp/images/IMAGEM` pelo administrador. A definição não contém credenciais nem argumentos livres. O perfil inicial é de boot direto em memória, sem discos e sem rede.
+Use a conta dedicada com acesso a KVM e ao diretório de definições. O administrador precisa instalar a imagem de boot em `/usr/share/openvcp/images/IMAGEM`. O exemplo pressupõe uma imagem chamada `alpine`.
 
 ```sh
-ovc mc create demo alpine 1 960
-ovc mc start demo
+ovc sys preflight
+ovc mc create servidor01 --image alpine --cpu 2 --memory 2048 --disk 20G
+ovc mc list
+ovc mc start servidor01
 ```
 
-O primeiro comando grava a definição com uma vCPU e 960 MiB. O segundo acompanha a console até a saída da máquina. Em outro terminal use `ovc mc status demo`, `ovc mc pause demo`, `ovc mc resume demo` ou `ovc mc shutdown demo`. O último solicita desligamento ACPI. Confirme o resultado pelo estado, pois a resposta depende do sistema convidado.
+A criação grava a definição. O início mantém a console em primeiro plano. Em outro terminal, consulte ou controle a máquina.
 
-Para o perfil local LXC, o administrador prepara o rootfs com IDs mapeados e registra a definição com `ovc ct create NOME`. Use `start`, `status` e `shutdown` para o ciclo normal. `ovc ct force-stop NOME --yes` interrompe imediatamente o contêiner e pode perder dados.
+```sh
+ovc mc status servidor01
+ovc mc pause servidor01
+ovc mc resume servidor01
+ovc mc shutdown servidor01
+```
 
-O argumento opcional final de `ovc mc create` aloca um arquivo RAW esparso de 16 a 1048576 MiB para dados. Use `ovc mc create demo alpine 1 960 64` para 64 MiB. A capacidade lógica não reserva espaço físico. O dispositivo é apresentado ao convidado via VirtIO sem formatação.
+O desligamento solicita ACPI ao convidado. Confira o resultado com `ovc mc status servidor01`.
+
+| Parâmetro de criação | Valores aceitos |
+|---|---|
+| Nome e imagem | 1 a 63 caracteres ASCII, primeiro alfanumérico, demais alfanuméricos, hífen ou sublinhado |
+| `--cpu` | 1 a 16 vCPUs |
+| `--memory` | 256 a 32768 MiB |
+| `--disk` | Opcional, 16 a 1048576 MiB ou inteiro de 1G a 1024G. 20G equivale a 20480 MiB |
+
+O boot é direto em memória. O disco opcional é um arquivo RAW esparso para dados, apresentado sem formatação. A capacidade lógica não reserva espaço físico. A criação local recusa `--network` e `--node`.
+
+A forma posicional equivalente é `ovc mc create servidor01 alpine 2 2048 20480`. Escolha uma das duas formas. O alias `machine` equivale a `mc`.
+
+## Contêineres locais
+
+Prepare antes o sistema de arquivos raiz com os IDs mapeados para o perfil LXC sem privilégios. O comando de criação registra a definição do contêiner.
+
+```sh
+ovc ct create web01
+ovc ct start web01
+ovc ct list --output yaml
+ovc ct status web01
+ovc ct shutdown web01
+```
+
+**Risco de perda de dados.** Se o desligamento normal falhar, `ovc ct force-stop web01 --yes` interrompe a carga imediatamente. A confirmação também é obrigatória com o alias `container`.
+
+## Manager e histórico
+
+O Manager precisa responder em `127.0.0.1:8082`. Use `ovc sys health` para verificar vida e prontidão. O comando `ovc metrics` lê métricas locais do Engine em formato Prometheus.
+
+Para consultas administrativas, substitua USUARIO pela sua conta com papel ADMIN. A senha é solicitada sem eco no terminal.
+
+```sh
+ovc auth login USUARIO
+ovc ns list
+ovc hosts
+ovc task list --limit 10 --output table
+ovc task statistics
+ovc ev list --limit 25 --output yaml
+ovc audit list --limit 50 --output json
+ovc auth logout
+```
+
+- `ns list` resume os nós cadastrados. As métricas aparecem apenas quando observadas em nós ONLINE. Use `ovc nodes` para obter a resposta original.
+- `hosts` consulta o inventário persistido. `task statistics` retorna o resumo de tarefas do Manager.
+- `task list`, `ev list` e `audit list` aceitam `--limit` de 1 a 500, com os registros mais recentes primeiro. Os limites padrão são 50 tarefas, 100 eventos e 100 registros de auditoria.
+- A sessão fica em `$XDG_CONFIG_HOME/ovc/session` ou `$HOME/.config/ovc/session`, com modo 0600. O logout remove a sessão local. Cópias do token continuam sujeitas à validade no servidor.
+
+## Formatos para automação
+
+Use `--output table`, `--output json` ou `--output yaml` após o comando nas consultas indicadas abaixo.
+
+| Consultas | Sem `--output` | Com JSON ou YAML explícito |
+|---|---|---|
+| `mc list`, `ct list`, `ns list` | Tabela | Lista de registros |
+| `sys uptime`, `sys hostname get`, `hw cpu info`, `hw memory info` | Tabela | Lista com um registro |
+| `task list`, `ev list`, `audit list` | Objeto JSON com campo `data` | Lista de registros sem o envelope |
+
+A opção `--limit` sozinha preserva o envelope do histórico. Os aliases antigos `tasks`, `events` e `audit` continuam disponíveis sem opções. Em scripts, verifique o código de saída antes de consumir os dados. Erros são enviados para stderr.
 
 ## OpenVCP Backup
 
-A mesma CLI Linux x86_64 identifica o appliance por `ID=openvcp-backup`. Nesse perfil, `ovc backup storage` consulta a capacidade do sistema de arquivos de `/var/lib/openvcp-backup`. A consulta não verifica a integridade das cópias. Os comandos de computação e as sessões do Manager ficam indisponíveis nesse perfil.
-
-## Consultas e criação por opções
-
-Use a CLI no terminal interno Linux x86_64. Os comandos abaixo pressupõem uma imagem local chamada alpine. O disco de 20 GiB é opcional. Os parâmetros --node e --network ainda são recusados.
-
 ```sh
-ovc mc create demo --image alpine --cpu 1 --memory 960 --disk 20G
-ovc mc list --output json
-ovc ct list --output yaml
-ovc auth login admin
-ovc ns list
-ovc auth logout
-ovc sys uptime
-ovc sys hostname get
-ovc hw cpu info
-ovc hw memory info
+ovc bk storage
 ```
 
-As três listagens acima e as consultas de uptime, hostname e hardware aceitam --output table, json ou yaml no fim do comando. A tabela é o padrão. No Backup use também `ovc bk storage`.
+O alias `ovc backup storage` produz o mesmo JSON com `path`, `availableBytes` e `totalBytes` para o sistema de arquivos de `/var/lib/openvcp-backup`. Essa consulta mede capacidade. A integridade das cópias precisa ser verificada separadamente. O perfil Backup bloqueia o Engine de computação e as sessões do Manager.
 
-Veja a [matriz de compatibilidade](docs/compatibilidade.md) e o [plano de evolução](ROADMAP.md).
+## Desenvolvimento
+
+Faça alterações neste repositório. A compilação é restrita a Linux amd64. A execução verifica o ID `openvcp` ou `openvcp-backup` em `/etc/os-release`. As permissões do sistema continuam obrigatórias. A CLI chama `/usr/libexec/openvcp/openvcp-engine` diretamente, sem shell ou elevação de privilégios.
+
+```sh
+go mod verify
+go vet ./...
+go test ./...
+CGO_ENABLED=0 go build -trimpath -o bin/ovc ./cmd/ovc
+```
+
+Após validar a revisão, atualize a referência fixada nos repositórios dos appliances. Consulte a [matriz de comandos anteriores](docs/compatibilidade.md) antes de migrar scripts.
