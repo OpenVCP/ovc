@@ -28,6 +28,21 @@ A versão é a da CLI. A consulta de CPU mostra a arquitetura e as CPUs visívei
 | Ver nós, hosts e histórico | `ovc auth --help`, `ovc ns --help` | OpenVCP com Manager |
 | Consultar espaço para cópias | `ovc bk storage` | OpenVCP Backup |
 
+## Inventário local de armazenamento e rede
+
+No perfil OpenVCP, consulte o kernel sem abrir discos ou modificar a rede. Para `info`, use o nome retornado por `list`. O exemplo pressupõe o disco vda do perfil UEFI instalado e a interface de loopback lo.
+
+```sh
+ovc st disk list
+ovc st disk info vda --output json
+ovc net interface list --output yaml
+ovc net interface info lo
+```
+
+A consulta de blocos lê /sys/block e pode incluir dispositivos virtuais, loop e discos do sistema. sizeBytes representa o tamanho lógico em bytes. readOnly informa a restrição de escrita do kernel. Uma linha na lista não autoriza reaproveitar o dispositivo como OSD. A consulta de interfaces lê índice, estado operacional e MTU em /sys/class/net. O estado unknown é preservado.
+
+O gerenciamento de pools Ceph e de redes distribuídas está no [roadmap HCI](https://github.com/OpenVCP/.github/blob/main/ROADMAP.md).
+
 ## Máquinas locais
 
 Use a conta dedicada com acesso a KVM e ao diretório de definições. O administrador precisa instalar a imagem de boot em `/usr/share/openvcp/images/IMAGEM`. O exemplo pressupõe uma imagem chamada `alpine`.
@@ -103,6 +118,7 @@ Use `--output table`, `--output json` ou `--output yaml` após o comando nas con
 
 | Consultas | Sem `--output` | Com JSON ou YAML explícito |
 |---|---|---|
+| `st disk list`, `st disk info NOME`, `net interface list`, `net interface info NOME` | Tabela | Lista de dispositivos |
 | `mc list`, `ct list`, `ns list` | Tabela | Lista de registros |
 | `sys uptime`, `sys hostname get`, `hw cpu info`, `hw memory info` | Tabela | Lista com um registro |
 | `task list`, `ev list`, `audit list` | Objeto JSON com campo `data` | Lista de registros sem o envelope |

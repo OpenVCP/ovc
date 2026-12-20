@@ -5,10 +5,12 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 
 	"github.com/OpenVCP/ovc/internal/commands/ct"
 	"github.com/OpenVCP/ovc/internal/commands/hw"
+	"github.com/OpenVCP/ovc/internal/commands/inventory"
 	"github.com/OpenVCP/ovc/internal/commands/local"
 	"github.com/OpenVCP/ovc/internal/commands/mc"
 	"github.com/OpenVCP/ovc/internal/commands/ns"
@@ -27,6 +29,8 @@ Available Namespaces:
   ns       Compute nodes
   sys      Appliance management
   hw       Hardware information
+  st       Local block devices
+  net      Local network interfaces
   auth     Authentication
   task     Task management
   ev       Events
@@ -35,14 +39,15 @@ Available Namespaces:
   ovc <namespace> --help
   ovc --version
   ovc hosts | metrics
-  --output table | json | yaml  (mc list, ct list, ns list, task list, ev list, audit list, hw, uptime, hostname)
+  --output table | json | yaml  (mc list, ct list, ns list, task list, ev list, audit list, st, net, hw, uptime, hostname)
 
 OpenVCP | 100% Brasileiro`
 
 var topics = map[string]string{
 	"machine": mc.Help, "container": ct.Help,
-	"ns":    "ovc ns list [--output table|json|yaml]",
-	"sys":   "ovc sys version\novc sys health\novc sys preflight\novc sys uptime\novc sys hostname get",
+	"ns":  "ovc ns list [--output table|json|yaml]",
+	"sys": "ovc sys version\novc sys health\novc sys preflight\novc sys uptime\novc sys hostname get",
+	"st":  inventory.StorageHelp, "net": inventory.NetworkHelp,
 	"hw":    "ovc hw cpu info\novc hw memory info",
 	"auth":  "ovc auth login USUÁRIO\novc auth logout",
 	"task":  "ovc task list [--limit 1..500] [--output table|json|yaml]\novc task statistics",
@@ -121,6 +126,9 @@ func (c cli) query(ctx context.Context, args []string) error {
 		default:
 			return errors.New("formato indisponível")
 		}
+	}
+	if len(args) > 0 && (args[0] == "st" || args[0] == "net") {
+		return inventory.Query(os.DirFS("/sys"), c.out, format, args)
 	}
 	switch strings.Join(args, " ") {
 	case "ns list":

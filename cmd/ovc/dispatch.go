@@ -42,7 +42,7 @@ func (c cli) run(ctx context.Context, args []string) error {
 		fmt.Fprintln(c.out, text)
 		return nil
 	}
-	if len(args) > 0 && (args[0] == "hw" || args[0] == "sys" || args[0] == "ns" || len(args) > 1 && args[1] == "list" && (args[0] == "machine" || args[0] == "container")) {
+	if len(args) > 0 && (args[0] == "st" || args[0] == "net" || args[0] == "hw" || args[0] == "sys" || args[0] == "ns" || len(args) > 1 && args[1] == "list" && (args[0] == "machine" || args[0] == "container")) {
 		return c.query(ctx, args)
 	}
 	if len(args) >= 3 && args[1] == "list" {

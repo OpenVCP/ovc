@@ -54,3 +54,20 @@ func TestNativeCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestInventoryHelpAndInvalidOptions(t *testing.T) {
+	var out bytes.Buffer
+	app := cli{out: &out}
+	for _, name := range []string{"st disk", "net interface"} {
+		out.Reset()
+		if err := app.run(context.Background(), strings.Fields(name+" --help")); err != nil || !strings.Contains(out.String(), name+" list") || !strings.Contains(out.String(), name+" info") {
+			t.Fatal(name, err, out.String())
+		}
+		for _, suffix := range []string{" list --output xml", " create", " info", " list --yes"} {
+			out.Reset()
+			if app.run(context.Background(), strings.Fields(name+suffix)) == nil || out.Len() != 0 {
+				t.Fatal(name, suffix)
+			}
+		}
+	}
+}
