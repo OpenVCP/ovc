@@ -78,3 +78,19 @@ func TestLocalCommands(t *testing.T) {
 		t.Fatal(calls)
 	}
 }
+
+func TestMachines(t *testing.T) {
+	var got string
+	c := cli{engine: func(_ context.Context, args ...string) error { got = strings.Join(args, " "); return nil }}
+	for _, args := range []string{"machine create demo alpine 1 960", "machine start demo", "machine pause demo", "machine resume demo", "machine shutdown demo"} {
+		if err := c.run(context.Background(), strings.Fields(args)); err != nil || got != args {
+			t.Fatal(args, got, err)
+		}
+	}
+	for _, args := range []string{"machine start ../bad", "machine create demo ../bad 1 960", "machine create demo a 0 960", "machine create demo a 1 40", "machine pause demo extra", "machine quit demo"} {
+		got = ""
+		if c.run(context.Background(), strings.Fields(args)) == nil || got != "" {
+			t.Fatal(args, got)
+		}
+	}
+}

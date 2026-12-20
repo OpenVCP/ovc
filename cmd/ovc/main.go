@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,7 +27,12 @@ const help = `Openvcp — ovc
   ovc health
   ovc preflight
   ovc metrics
+  ovc machine create NAME IMAGE VCPUS MEMORY_MIB
+  ovc machine start NAME              (foreground)
   ovc machine status NAME
+  ovc machine pause NAME
+  ovc machine resume NAME
+  ovc machine shutdown NAME           (ACPI request)
   ovc container status NAME
   ovc login USER
   ovc logout
@@ -66,14 +72,19 @@ func main() {
 		engine: func(ctx context.Context, args ...string) error {
 			cmd := exec.CommandContext(ctx, "/usr/libexec/openvcp/openvcp-engine", args...)
 			cmd.Stdout = os.Stdout
+			cmd.Stderr = os.Stderr
 			if err := cmd.Run(); err != nil {
-				return errors.New("engine check failed or workload unavailable")
+				return errors.New("engine operation failed")
 			}
 			return nil
 		},
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
+	ctx := context.Background()
+	if !(len(os.Args) == 4 && os.Args[1] == "machine" && os.Args[2] == "start") {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 60*time.Second)
+		defer cancel()
+	}
 	if err := app.run(ctx, os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "ovc:", err)
 		os.Exit(1)
@@ -106,6 +117,22 @@ func (c cli) run(ctx context.Context, args []string) error {
 				return err
 			}
 			return nil
+		}
+	}
+	if len(args) >= 3 && args[0] == "machine" && namePattern.MatchString(args[2]) {
+		if len(args) == 6 && args[1] == "create" && namePattern.MatchString(args[3]) {
+			cpu, errCPU := strconv.ParseUint(args[4], 10, 16)
+			mem, errMem := strconv.ParseUint(args[5], 10, 16)
+			if errCPU != nil || errMem != nil || cpu < 1 || cpu > 16 || mem < 256 || mem > 32768 {
+				return errors.New("expected 1–16 vCPUs and 256–32768 MiB")
+			}
+			return c.engine(ctx, args...)
+		}
+		if len(args) == 3 {
+			switch args[1] {
+			case "start", "pause", "resume", "shutdown":
+				return c.engine(ctx, args...)
+			}
 		}
 	}
 	if len(args) == 3 && args[1] == "status" && namePattern.MatchString(args[2]) {

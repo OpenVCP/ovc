@@ -22,3 +22,14 @@ CLI local do appliance Openvcp. Compilar neste diretório com `go build -o bin/o
 As consultas administrativas exigem ADMIN. A sessão é armazenada no diretório de configuração do usuário em ovc/session com modo 0600. Logout não revoga cópias do token no servidor. Não usar diretórios compartilhados. A CLI não eleva privilégios.
 
 Este é o repositório oficial da CLI do [appliance Openvcp](https://github.com/OpenVCP/openvcp). Faça alterações aqui e atualize a revisão usada pelo appliance após passar em `go test ./...` e `go vet ./...`.
+
+## Máquinas locais
+
+Execute como a conta dedicada do appliance com acesso a KVM. A imagem precisa estar provisionada em `/usr/share/openvcp/images/IMAGEM` pelo administrador. A definição não contém credenciais nem argumentos livres. O perfil inicial é de boot direto em memória, sem discos e sem rede.
+
+```sh
+ovc machine create demo alpine 1 960
+ovc machine start demo
+```
+
+O primeiro comando grava a definição com uma vCPU e 960 MiB. O segundo acompanha a console até a saída da máquina. Em outro terminal use `ovc machine status demo`, `ovc machine pause demo`, `ovc machine resume demo` ou `ovc machine shutdown demo`. O último solicita desligamento ACPI. Confirme o resultado pelo estado, pois a resposta depende do sistema convidado.
