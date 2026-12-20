@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/OpenVCP/ovc/internal/client"
 	"github.com/OpenVCP/ovc/internal/commands/ct"
+	"github.com/OpenVCP/ovc/internal/commands/history"
 	"github.com/OpenVCP/ovc/internal/commands/local"
 	"github.com/OpenVCP/ovc/internal/commands/mc"
 	"io"
@@ -43,6 +44,12 @@ func (c cli) run(ctx context.Context, args []string) error {
 	}
 	if len(args) > 0 && (args[0] == "hw" || args[0] == "sys" || args[0] == "ns" || len(args) > 1 && args[1] == "list" && (args[0] == "machine" || args[0] == "container")) {
 		return c.query(ctx, args)
+	}
+	if len(args) >= 3 && args[1] == "list" {
+		switch args[0] {
+		case "task", "ev", "audit":
+			return history.List(ctx, c.out, c, map[string]string{"task": "tasks", "ev": "events", "audit": "audit"}[args[0]], args[2:])
+		}
 	}
 	if len(args) == 1 {
 		switch args[0] {

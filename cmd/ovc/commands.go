@@ -35,7 +35,7 @@ Available Namespaces:
   ovc <namespace> --help
   ovc --version
   ovc hosts | metrics
-  --output table | json | yaml  (mc list, ct list, ns list, hw, uptime, hostname)
+  --output table | json | yaml  (mc list, ct list, ns list, task list, ev list, audit list, hw, uptime, hostname)
 
 OpenVCP | 100% Brasileiro`
 
@@ -45,9 +45,9 @@ var topics = map[string]string{
 	"sys":   "ovc sys version\novc sys health\novc sys preflight\novc sys uptime\novc sys hostname get",
 	"hw":    "ovc hw cpu info\novc hw memory info",
 	"auth":  "ovc auth login USUÁRIO\novc auth logout",
-	"task":  "ovc task list\novc task statistics",
-	"ev":    "ovc ev list",
-	"audit": "ovc audit list",
+	"task":  "ovc task list [--limit 1..500] [--output table|json|yaml]\novc task statistics",
+	"ev":    "ovc ev list [--limit 1..500] [--output table|json|yaml]",
+	"audit": "ovc audit list [--limit 1..500] [--output table|json|yaml]",
 }
 
 func canonical(a []string) []string {

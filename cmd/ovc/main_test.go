@@ -158,3 +158,45 @@ func TestBackupScope(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryOptions(t *testing.T) {
+	var out bytes.Buffer
+	dir := filepath.Join(t.TempDir(), "ovc")
+	c := cli{out: &out, session: filepath.Join(dir, "session")}
+	if err := c.privateDir(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(c.session, []byte("test-only"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var calls int
+	var path string
+	c.http = &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		path = r.URL.RequestURI()
+		if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer test-only" {
+			t.Fatal("missing authenticated GET")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"abc"}]}`))}, nil
+	})}
+	for _, line := range []string{"task list --limit 0", "ev list --limit 501", "audit list --limit 1 --limit 2", "ev list --output xml", "task list --limit", "task list --output json --output table"} {
+		if c.run(context.Background(), strings.Fields(line)) == nil {
+			t.Fatal(line)
+		}
+	}
+	if calls != 0 {
+		t.Fatal("invalid arguments reached Manager")
+	}
+	for _, tc := range []struct{ line, url, contains string }{
+		{"task list --limit 1 --output table", "tasks?limit=1", "progress"},
+		{"ev list --output yaml --limit 500", "events?limit=500", "id: abc"},
+		{"audit list --output json", "audit", `[{"id":"abc"}]`},
+		{"ev list --limit 2", "events?limit=2", `"data"`},
+		{"task list", "tasks", `"data"`},
+	} {
+		out.Reset()
+		if err := c.run(context.Background(), strings.Fields(tc.line)); err != nil || path != "/api/v1/"+tc.url || !strings.Contains(out.String(), tc.contains) {
+			t.Fatal(tc.line, err, path, out.String())
+		}
+	}
+}
