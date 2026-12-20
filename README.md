@@ -33,3 +33,5 @@ ovc machine start demo
 ```
 
 O primeiro comando grava a definição com uma vCPU e 960 MiB. O segundo acompanha a console até a saída da máquina. Em outro terminal use `ovc machine status demo`, `ovc machine pause demo`, `ovc machine resume demo` ou `ovc machine shutdown demo`. O último solicita desligamento ACPI. Confirme o resultado pelo estado, pois a resposta depende do sistema convidado.
+
+Para o perfil local LXC, o administrador prepara o rootfs com IDs mapeados e registra a definição com `ovc container create NOME`. Use `start`, `status` e `shutdown` para o ciclo normal. `force-stop` interrompe imediatamente o contêiner e pode perder dados.

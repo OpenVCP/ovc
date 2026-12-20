@@ -33,7 +33,11 @@ const help = `Openvcp — ovc
   ovc machine pause NAME
   ovc machine resume NAME
   ovc machine shutdown NAME           (ACPI request)
+  ovc container create NAME           (pre-provisioned rootfs)
+  ovc container start NAME
   ovc container status NAME
+  ovc container shutdown NAME
+  ovc container force-stop NAME
   ovc login USER
   ovc logout
   ovc nodes | hosts | tasks | events | audit
@@ -133,6 +137,12 @@ func (c cli) run(ctx context.Context, args []string) error {
 			case "start", "pause", "resume", "shutdown":
 				return c.engine(ctx, args...)
 			}
+		}
+	}
+	if len(args) == 3 && args[0] == "container" && namePattern.MatchString(args[2]) {
+		switch args[1] {
+		case "create", "start", "shutdown", "force-stop":
+			return c.engine(ctx, args...)
 		}
 	}
 	if len(args) == 3 && args[1] == "status" && namePattern.MatchString(args[2]) {
