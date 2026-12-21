@@ -9,7 +9,7 @@ import (
 
 const Help = `Contêineres locais
   ovc ct list [--output table|json|yaml]
-  ovc ct create NOME      (rootfs previamente preparado)
+  ovc ct create NOME --rootfs CAMINHO
   ovc ct start NOME
   ovc ct status NOME
   ovc ct shutdown NOME
@@ -17,6 +17,12 @@ const Help = `Contêineres locais
 
 func Run(ctx context.Context, e client.Engine, args []string) error {
 	if len(args) >= 2 && validation.Name(args[1]) {
+		if args[0] == "create" {
+			if len(args) != 4 || args[2] != "--rootfs" || args[3] == "" {
+				return errors.New("use ovc ct create NOME --rootfs CAMINHO")
+			}
+			return e.Execute(ctx, "container", "create", args[1], args[3])
+		}
 		if args[0] == "force-stop" {
 			if len(args) != 3 || args[2] != "--yes" {
 				return errors.New("interrupção imediata exige confirmação --yes")
@@ -27,7 +33,7 @@ func Run(ctx context.Context, e client.Engine, args []string) error {
 			switch args[0] {
 			case "status":
 				return e.Execute(ctx, "status", "container", args[1])
-			case "create", "start", "shutdown":
+			case "start", "shutdown":
 				return e.Execute(ctx, "container", args[0], args[1])
 			}
 		}

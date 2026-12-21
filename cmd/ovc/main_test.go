@@ -86,12 +86,14 @@ func TestLocalCommands(t *testing.T) {
 func TestWorkloads(t *testing.T) {
 	var got string
 	c := cli{engine: func(_ context.Context, args ...string) error { got = strings.Join(args, " "); return nil }}
-	for _, args := range []string{"container create demo", "container start demo", "container shutdown demo", "container force-stop demo --yes", "machine create demo alpine 1 960", "machine create demo alpine 1 960 16", "machine start demo", "machine pause demo", "machine resume demo", "machine shutdown demo"} {
-		if err := c.run(context.Background(), strings.Fields(args)); err != nil || got != strings.TrimSuffix(args, " --yes") {
+	for _, args := range []string{"container create demo --rootfs /var/lib/openvcp/templates/demo.rootfs", "container start demo", "container shutdown demo", "container force-stop demo --yes", "machine create demo alpine 1 960", "machine create demo alpine 1 960 16", "machine start demo", "machine pause demo", "machine resume demo", "machine shutdown demo"} {
+		want := strings.TrimSuffix(args, " --yes")
+		want = strings.Replace(want, " --rootfs", "", 1)
+		if err := c.run(context.Background(), strings.Fields(args)); err != nil || got != want {
 			t.Fatal(args, got, err)
 		}
 	}
-	for _, args := range []string{"container force-stop ../bad", "container create demo extra", "machine start ../bad", "machine create demo ../bad 1 960", "machine create demo a 0 960", "machine create demo a 1 40", "machine create demo a 1 512 0", "machine create demo a 1 512 ../disk", "machine pause demo extra", "machine quit demo"} {
+	for _, args := range []string{"container force-stop ../bad", "container create demo", "container create demo --rootfs", "machine start ../bad", "machine create demo ../bad 1 960", "machine create demo a 0 960", "machine create demo a 1 40", "machine create demo a 1 512 0", "machine create demo a 1 512 ../disk", "machine pause demo extra", "machine quit demo"} {
 		got = ""
 		if c.run(context.Background(), strings.Fields(args)) == nil || got != "" {
 			t.Fatal(args, got)
@@ -108,10 +110,16 @@ func TestApplianceCommands(t *testing.T) {
 				continue
 			}
 			args := []string{short, op, "test"}
+			if short == "ct" && op == "create" {
+				args = append(args, "--rootfs", "/var/lib/openvcp/templates/test.rootfs")
+			}
 			if short == "mc" && op == "create" {
 				args = append(args, "alpine", "2", "1024", "64")
 			}
 			want := long + " " + strings.Join(args[1:], " ")
+			if short == "ct" && op == "create" {
+				want = long + " create test /var/lib/openvcp/templates/test.rootfs"
+			}
 			if op == "status" {
 				want = "status " + long + " test"
 			}
